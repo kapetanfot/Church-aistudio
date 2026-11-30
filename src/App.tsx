@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Printer, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { DecalogueStudio } from './components/DecalogueStudio';
 import { PrintGuideViewer } from './components/PrintGuideViewer';
+import { ScrollStudio } from './components/ScrollStudio';
 import { SplitCompareViewer } from './components/SplitCompareViewer';
 import { ZoomablePlate } from './components/ZoomablePlate';
 import {
@@ -30,10 +32,12 @@ const TOP_SCENES_SRC = '/assets/aistudio/image_715ac347_21f298fc.jpg';
 const PREBUILT_COMPOSITE_SRC = '/assets/swapped-icon.png';
 const PRINT_MASTER_3X_SRC = '/assets/print-master-3x.jpg';
 
+type CanvasProject = 'decalogue' | 'scroll' | 'diptych';
 type ViewMode = 'composite' | 'print' | 'split' | 'sources';
 type ExportFormat = 'png' | 'jpeg' | 'webp';
 
 export default function App() {
+  const [activeCanvas, setActiveCanvas] = useState<CanvasProject>('decalogue');
   const [viewMode, setViewMode] = useState<ViewMode>('print');
   const [zoom, setZoom] = useState<number>(1);
   const [options, setOptions] = useState<CompositionOptions>(DEFAULT_COMPOSITION);
@@ -51,6 +55,8 @@ export default function App() {
     printMaster: HTMLImageElement | null;
   } | null>(null);
   const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const decalogueExportTriggerRef = useRef<(() => void) | null>(null);
+  const scrollExportTriggerRef = useRef<(() => void) | null>(null);
 
   const usingDefault = useMemo(() => isDefaultComposition(options), [options]);
 
@@ -189,56 +195,84 @@ export default function App() {
             Icon Diptych Studio
           </a>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#57534E]"
+          <div
+            role="tablist"
+            aria-label="Canvas projects"
+            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[#DFD8CA] bg-[#F3EFE6] p-1"
           >
-            <a
-              href="#plate-viewer"
-              onClick={() => setViewMode('print')}
-              className="hover:text-[#1C1917] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCanvas === 'decalogue'}
+              onClick={() => setActiveCanvas('decalogue')}
+              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeCanvas === 'decalogue'
+                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Canvas Print
-            </a>
-            <a
-              href="#plate-viewer"
-              onClick={() => setViewMode('composite')}
-              className="hover:text-[#1C1917] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              2.5 × 1.5 m · Ten Commandments
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCanvas === 'scroll'}
+              onClick={() => setActiveCanvas('scroll')}
+              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeCanvas === 'scroll'
+                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Composite
-            </a>
-            <a
-              href="#details"
-              className="hover:text-[#1C1917] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              47 × 150 cm · Chrysostom Scroll
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCanvas === 'diptych'}
+              onClick={() => setActiveCanvas('diptych')}
+              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeCanvas === 'diptych'
+                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Print Specs
-            </a>
-            <a
-              href="#sources"
-              className="hover:text-[#1C1917] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Source Plates
-            </a>
-          </nav>
+              405 × 250 cm · Diptych
+            </button>
+          </div>
 
           <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => (viewMode === 'print' ? handlePrintExport() : handleExport())}
+              onClick={() => {
+                if (activeCanvas === 'decalogue') {
+                  decalogueExportTriggerRef.current?.();
+                } else if (activeCanvas === 'scroll') {
+                  scrollExportTriggerRef.current?.();
+                } else if (viewMode === 'print') {
+                  handlePrintExport();
+                } else {
+                  handleExport();
+                }
+              }}
               disabled={isExporting}
               className="inline-flex items-center gap-2 rounded-md bg-[#78350F] px-4 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#5C280B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#78350F] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {viewMode === 'print' ? (
+              {activeCanvas !== 'diptych' || viewMode === 'print' ? (
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               <span>
-                {isExporting
-                  ? 'Exporting...'
-                  : viewMode === 'print'
-                    ? `Export ${WALL_WIDTH_MM}×${WALL_HEIGHT_MM} mm`
-                    : `Download ${exportFormat.toUpperCase()}`}
+                {activeCanvas === 'decalogue'
+                  ? 'Export 2.5×1.5m'
+                  : activeCanvas === 'scroll'
+                    ? 'Export 47×150 cm'
+                    : isExporting
+                      ? 'Exporting...'
+                      : viewMode === 'print'
+                        ? `Export ${WALL_WIDTH_MM}×${WALL_HEIGHT_MM} mm`
+                        : `Download ${exportFormat.toUpperCase()}`}
               </span>
             </button>
           </div>
@@ -246,6 +280,12 @@ export default function App() {
       </header>
 
       <main id="top" className="mx-auto max-w-[1360px] px-6 py-8 lg:px-10 lg:py-10">
+        {activeCanvas === 'decalogue' ? (
+          <DecalogueStudio externalExportTriggerRef={decalogueExportTriggerRef} />
+        ) : activeCanvas === 'scroll' ? (
+          <ScrollStudio externalExportTriggerRef={scrollExportTriggerRef} />
+        ) : (
+          <>
         {/* Editorial Title Header */}
         <section className="mb-8 border-b border-[#E5DEC9] pb-7">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] mb-3">
@@ -1021,6 +1061,8 @@ export default function App() {
             </figure>
           </div>
         </section>
+          </>
+        )}
       </main>
     </div>
   );

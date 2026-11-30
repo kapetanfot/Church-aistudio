@@ -5,9 +5,15 @@ interface ZoomablePlateProps {
   src: string;
   alt: string;
   zoom: number;
+  aspectClass?: string;
 }
 
-export const ZoomablePlate: React.FC<ZoomablePlateProps> = ({ src, alt, zoom }) => {
+export const ZoomablePlate: React.FC<ZoomablePlateProps> = ({
+  src,
+  alt,
+  zoom,
+  aspectClass = 'aspect-[1296/800]',
+}) => {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -34,7 +40,7 @@ export const ZoomablePlate: React.FC<ZoomablePlateProps> = ({ src, alt, zoom }) 
     lastPos.current = { x: e.clientX, y: e.clientY };
     setPan((prev) => ({
       x: Math.max(-420, Math.min(420, prev.x + dx)),
-      y: Math.max(-280, Math.min(280, prev.y + dy)),
+      y: Math.max(-540, Math.min(540, prev.y + dy)),
     }));
   };
 
@@ -47,7 +53,9 @@ export const ZoomablePlate: React.FC<ZoomablePlateProps> = ({ src, alt, zoom }) 
 
   if (failed) {
     return (
-      <div className="flex aspect-[1296/800] w-full flex-col items-center justify-center gap-3 bg-[#E7E2D8] text-[#57534E]">
+      <div
+        className={`flex ${aspectClass} w-full flex-col items-center justify-center gap-3 bg-[#E7E2D8] text-[#57534E]`}
+      >
         <ImageOff className="h-7 w-7 text-[#78716C]" aria-hidden="true" />
         <p className="text-sm font-medium">Composite plate preview unavailable</p>
       </div>
@@ -60,7 +68,7 @@ export const ZoomablePlate: React.FC<ZoomablePlateProps> = ({ src, alt, zoom }) 
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className={`relative aspect-[1296/800] w-full overflow-hidden bg-[#1C1917] select-none ${
+      className={`relative ${aspectClass} w-full overflow-hidden bg-[#1C1917] select-none ${
         zoom > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
       }`}
     >

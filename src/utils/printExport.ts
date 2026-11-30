@@ -4,9 +4,39 @@ export const WALL_WIDTH_MM = 4050;
 export const WALL_HEIGHT_MM = 2500;
 const MM_PER_INCH = 25.4;
 
+export interface WallDimensions {
+  widthMm: number;
+  heightMm: number;
+  filenamePrefix?: string;
+}
+
+export const DIPTYCH_WALL: WallDimensions = {
+  widthMm: WALL_WIDTH_MM,
+  heightMm: WALL_HEIGHT_MM,
+  filenamePrefix: 'diptych',
+};
+
+export const SCROLL_WALL: WallDimensions = {
+  widthMm: 470,
+  heightMm: 1500,
+  filenamePrefix: 'chrysostom-scroll',
+};
+
+export const DECALOGUE_WALL_LANDSCAPE: WallDimensions = {
+  widthMm: 2500,
+  heightMm: 1500,
+  filenamePrefix: 'ten-commandments',
+};
+
+export const DECALOGUE_WALL_PORTRAIT: WallDimensions = {
+  widthMm: 1500,
+  heightMm: 2500,
+  filenamePrefix: 'ten-commandments',
+};
+
 export type PrintDpi = 72 | 100 | 150 | 300;
 export type BleedStyle = 'none' | 'mirror' | 'solid';
-export type PanelCount = 1 | 3 | 4 | 8;
+export type PanelCount = 1 | 2 | 3 | 4 | 6 | 8;
 
 export interface PrintPrepConfig {
   dpi: PrintDpi;
@@ -28,10 +58,19 @@ export const DEFAULT_PRINT_CONFIG: PrintPrepConfig = {
   format: 'jpeg',
 };
 
-export function getPanelGrid(panelCount: PanelCount): { cols: number; rows: number } {
-  if (panelCount === 8) return { cols: 4, rows: 2 };
+export function getPanelGrid(
+  panelCount: PanelCount,
+  wall?: WallDimensions
+): { cols: number; rows: number } {
+  const isPortrait = wall ? wall.heightMm > wall.widthMm : false;
+  if (panelCount === 8) return isPortrait ? { cols: 2, rows: 4 } : { cols: 4, rows: 2 };
+  if (panelCount === 6) return isPortrait ? { cols: 2, rows: 3 } : { cols: 3, rows: 2 };
   if (panelCount === 4) return { cols: 4, rows: 1 };
   if (panelCount === 3) return { cols: 3, rows: 1 };
+  if (panelCount === 2) {
+    if (wall && wall.widthMm > wall.heightMm * 1.15) return { cols: 2, rows: 1 };
+    return { cols: 1, rows: 2 };
+  }
   return { cols: 1, rows: 1 };
 }
 
@@ -39,17 +78,19 @@ export function mmToPx(mm: number, dpi: number): number {
   return Math.round((mm / MM_PER_INCH) * dpi);
 }
 
-export function getPrintDimensions(config: PrintPrepConfig) {
+export function getPrintDimensions(config: PrintPrepConfig, wall: WallDimensions = DIPTYCH_WALL) {
   const effectiveBleed = config.bleedStyle === 'none' ? 0 : config.bleedMm;
-  const totalWidthMm = WALL_WIDTH_MM + effectiveBleed * 2;
-  const totalHeightMm = WALL_HEIGHT_MM + effectiveBleed * 2;
+  const totalWidthMm = wall.widthMm + effectiveBleed * 2;
+  const totalHeightMm = wall.heightMm + effectiveBleed * 2;
   const totalWidthPx = mmToPx(totalWidthMm, config.dpi);
   const totalHeightPx = mmToPx(totalHeightMm, config.dpi);
 
-  const { cols, rows } = getPanelGrid(config.panelCount);
-  const panelBaseWidthMm = WALL_WIDTH_MM / cols;
-  const panelBaseHeightMm = WALL_HEIGHT_MM / rows;
+  const { cols, rows } = getPanelGrid(config.panelCount, wall);
+  const panelBaseWidthMm = wall.widthMm / cols;
+  const panelBaseHeightMm = wall.heightMm / rows;
   return {
+    wallWidthMm: wall.widthMm,
+    wallHeightMm: wall.heightMm,
     effectiveBleed,
     totalWidthMm,
     totalHeightMm,
@@ -85,13 +126,12 @@ function crc32(bytes: Uint8Array): number {
 
 export async function injectPngDpi(blob: Blob, dpi: number): Promise<Blob> {
   const buf = new Uint8Array(await blob.arrayBuffer());
-  // Verify PNG signature
   if (buf.length < 33 || buf[0] !== 137 || buf[1] !== 80 || buf[2] !== 78 || buf[3] !== 71) {
     return blob;
   }
 
   const ppm = Math.round(dpi * 39.37007874);
-  const physData = new Uint8Array(13); // 4 type + 9 payload
+  const physData = new Uint8Array(13);
   physData[0] = 112; // 'p'
   physData[1] = 72;  // 'H'
   physData[2] = 89;  // 'Y'
@@ -107,7 +147,6 @@ export async function injectPngDpi(blob: Blob, dpi: number): Promise<Blob> {
   chunk.set(physData, 4);
   chunkView.setUint32(17, crc32(physData), false);
 
-  // Strip any existing pHYs and insert before first IDAT
   const parts: Uint8Array[] = [buf.slice(0, 8)];
   let pos = 8;
   let inserted = false;
@@ -146,25 +185,23 @@ export async function injectJpegDpi(blob: Blob, dpi: number): Promise<Blob> {
     return blob;
   }
 
-  // Check if APP0 JFIF is right after SOI (offset 2)
   if (
     buf[2] === 0xff &&
     buf[3] === 0xe0 &&
-    buf[6] === 0x4a && // 'J'
-    buf[7] === 0x46 && // 'F'
-    buf[8] === 0x49 && // 'I'
-    buf[9] === 0x46 && // 'F'
+    buf[6] === 0x4a &&
+    buf[7] === 0x46 &&
+    buf[8] === 0x49 &&
+    buf[9] === 0x46 &&
     buf[10] === 0x00
   ) {
     const copy = new Uint8Array(buf);
-    copy[13] = 1; // units = dots per inch
+    copy[13] = 1;
     const dv = new DataView(copy.buffer);
     dv.setUint16(14, dpi, false);
     dv.setUint16(16, dpi, false);
     return new Blob([copy], { type: 'image/jpeg' });
   }
 
-  // Insert JFIF APP0 segment immediately after SOI
   const app0 = new Uint8Array([
     0xff, 0xe0, 0x00, 0x10,
     0x4a, 0x46, 0x49, 0x46, 0x00,
@@ -180,8 +217,18 @@ export async function injectJpegDpi(blob: Blob, dpi: number): Promise<Blob> {
   return new Blob([out], { type: 'image/jpeg' });
 }
 
+export type PrintImageSource = HTMLImageElement | HTMLCanvasElement;
+
+function getSourceDims(src: PrintImageSource): { w: number; h: number } {
+  if (src instanceof HTMLCanvasElement) {
+    return { w: src.width, h: src.height };
+  }
+  return { w: src.naturalWidth, h: src.naturalHeight };
+}
+
 interface SheetGeometryParams {
-  srcImg: HTMLImageElement;
+  srcImg: PrintImageSource;
+  wall: WallDimensions;
   config: PrintPrepConfig;
   effectiveBleedMm: number;
   startMmX: number;
@@ -196,12 +243,9 @@ interface SheetGeometryParams {
   rightBleedMm: number;
   topBleedMm: number;
   bottomBleedMm: number;
+  bleedFillColor: string;
 }
 
-/**
- * Renders the artwork, mirror/solid wrap bleed, and corner fold ticks for any chunk `[offsetX, offsetY, chunkW, chunkH]`
- * inside the target sheet coordinate space. Calling this across adjacent chunks guarantees seamless continuity.
- */
 function renderSheetRegion(
   ctx: CanvasRenderingContext2D,
   offsetX: number,
@@ -212,6 +256,7 @@ function renderSheetRegion(
 ) {
   const {
     srcImg,
+    wall,
     config,
     effectiveBleedMm,
     startMmX,
@@ -226,35 +271,30 @@ function renderSheetRegion(
     rightBleedMm,
     topBleedMm,
     bottomBleedMm,
+    bleedFillColor,
   } = geom;
 
   const pxPerMm = config.dpi / MM_PER_INCH;
-  const srcW = srcImg.naturalWidth;
-  const srcH = srcImg.naturalHeight;
+  const { w: srcW, h: srcH } = getSourceDims(srcImg);
 
-  // Fill background first (solid frame crimson-bronze)
-  ctx.fillStyle = '#4B0D03';
+  ctx.fillStyle = bleedFillColor;
   ctx.fillRect(0, 0, chunkW, chunkH);
 
   ctx.save();
   ctx.translate(-offsetX, -offsetY);
 
-  // Global pixel box of the front artwork [0..WALL_WIDTH_MM, 0..WALL_HEIGHT_MM] mapped to sheet pixels
   const artX = -startMmX * pxPerMm;
   const artY = -startMmY * pxPerMm;
-  const artW = WALL_WIDTH_MM * pxPerMm;
-  const artH = WALL_HEIGHT_MM * pxPerMm;
+  const artW = wall.widthMm * pxPerMm;
+  const artH = wall.heightMm * pxPerMm;
 
-  // Draw the front artwork
   ctx.drawImage(srcImg, 0, 0, srcW, srcH, artX, artY, artW, artH);
 
-  // Draw mirror wrap bleed if selected
   if (config.bleedStyle === 'mirror' && effectiveBleedMm > 0) {
     const bleedPx = effectiveBleedMm * pxPerMm;
-    const srcBleedW = (effectiveBleedMm / WALL_WIDTH_MM) * srcW;
-    const srcBleedH = (effectiveBleedMm / WALL_HEIGHT_MM) * srcH;
+    const srcBleedW = (effectiveBleedMm / wall.widthMm) * srcW;
+    const srcBleedH = (effectiveBleedMm / wall.heightMm) * srcH;
 
-    // Top mirror
     if (isTopmost) {
       ctx.save();
       ctx.translate(artX, artY);
@@ -263,7 +303,6 @@ function renderSheetRegion(
       ctx.restore();
     }
 
-    // Bottom mirror
     if (isBottommost) {
       ctx.save();
       ctx.translate(artX, artY + artH);
@@ -272,7 +311,6 @@ function renderSheetRegion(
       ctx.restore();
     }
 
-    // Left mirror
     if (isLeftmost) {
       ctx.save();
       ctx.translate(artX, artY);
@@ -297,7 +335,6 @@ function renderSheetRegion(
       }
     }
 
-    // Right mirror
     if (isRightmost) {
       ctx.save();
       ctx.translate(artX + artW, artY);
@@ -323,7 +360,6 @@ function renderSheetRegion(
     }
   }
 
-  // Optional corner fold ticks right along outer bleed edges (never crossing front face)
   if (config.includeCornerMarks && effectiveBleedMm > 0) {
     const tickLen = Math.max(24, Math.round(effectiveBleedMm * pxPerMm * 0.55));
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
@@ -364,25 +400,22 @@ function renderSheetRegion(
   ctx.restore();
 }
 
-/**
- * Renders a full or tiled print-ready sheet with exact millimeter-to-pixel geometry,
- * gallery wrap bleed (mirror or solid), optional corner fold marks, and embedded DPI headers.
- * Uses native <canvas> when <= 16,384 px per side, and band-streaming JPEG encoding when larger (e.g. 300 DPI single sheet).
- */
 export async function exportPrintSheet(
-  sourceImg: HTMLImageElement,
+  sourceImg: PrintImageSource,
   config: PrintPrepConfig,
-  panelIndex = 0, // 0-based row-major when panelCount > 1
-  prebuiltFullMaster?: HTMLImageElement | null,
-  onProgress?: (pct: number) => void
+  panelIndex = 0,
+  prebuiltFullMaster?: PrintImageSource | null,
+  onProgress?: (pct: number) => void,
+  wall: WallDimensions = DIPTYCH_WALL,
+  bleedFillColor = '#4B0D03'
 ): Promise<{ blob: Blob; widthPx: number; heightPx: number; widthMm: number; heightMm: number; filename: string }> {
   const effectiveBleedMm = config.bleedStyle === 'none' ? 0 : config.bleedMm;
-  const { cols, rows } = getPanelGrid(config.panelCount);
+  const { cols, rows } = getPanelGrid(config.panelCount, wall);
   const colIndex = panelIndex % cols;
   const rowIndex = Math.floor(panelIndex / cols);
 
-  const panelWidthMm = WALL_WIDTH_MM / cols;
-  const panelHeightMm = WALL_HEIGHT_MM / rows;
+  const panelWidthMm = wall.widthMm / cols;
+  const panelHeightMm = wall.heightMm / rows;
 
   const isLeftmost = colIndex === 0;
   const isRightmost = colIndex === cols - 1;
@@ -413,6 +446,7 @@ export async function exportPrintSheet(
   const srcImg = prebuiltFullMaster || sourceImg;
   const geom: SheetGeometryParams = {
     srcImg,
+    wall,
     config,
     effectiveBleedMm,
     startMmX,
@@ -427,13 +461,14 @@ export async function exportPrintSheet(
     rightBleedMm,
     topBleedMm,
     bottomBleedMm,
+    bleedFillColor,
   };
 
+  const prefix = wall.filenamePrefix || 'print';
   const panelTag = config.panelCount > 1 ? `-panel-${panelIndex + 1}of${config.panelCount}` : '';
   const bleedTag = effectiveBleedMm > 0 ? `-bleed${effectiveBleedMm}mm` : '';
-  const filename = `diptych-${WALL_WIDTH_MM}x${WALL_HEIGHT_MM}mm-${config.dpi}dpi${bleedTag}${panelTag}.${config.format}`;
+  const filename = `${prefix}-${wall.widthMm}x${wall.heightMm}mm-${config.dpi}dpi${bleedTag}${panelTag}.${config.format}`;
 
-  // Fast native canvas path when dimensions fit within browser 16,384 px limit
   if (sheetWidthPx <= 16384 && sheetHeightPx <= 16384) {
     const canvas = document.createElement('canvas');
     canvas.width = sheetWidthPx;
@@ -471,14 +506,13 @@ export async function exportPrintSheet(
     };
   }
 
-  // Band-streaming JPEG path for sheets exceeding 16,384 px (e.g. 300 DPI single sheet: 47,835 × 29,528+ px)
   if (config.format === 'png') {
     throw new Error(
-      `Output ${sheetWidthPx.toLocaleString()} × ${sheetHeightPx.toLocaleString()} px exceeds browser PNG buffer limits. Select JPEG format or switch to 8 Panels (4×2) for PNG tiles.`
+      `Output ${sheetWidthPx.toLocaleString()} × ${sheetHeightPx.toLocaleString()} px exceeds browser PNG limits. Select JPEG format or use tiled panels for PNG.`
     );
   }
 
-  const BAND_H = 256; // multiple of 16 for YCbCr 4:2:0 MCUs
+  const BAND_H = 256;
   const CHUNK_W = 8192;
   const bandRgba = new Uint8Array(sheetWidthPx * BAND_H * 4);
   const chunkCanvas = document.createElement('canvas');
