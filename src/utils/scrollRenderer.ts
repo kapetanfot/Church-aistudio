@@ -3,7 +3,7 @@ export const BLANK_SCROLL_SRC = '/src/assets/images/blank_byzantine_scroll_17958
 export const DEFAULT_CHRYSOSTOM_TEXT =
   'Ἡ τοῦ στόματός σου καθάπερ πυρσός ἐκλάμψασα χάρις, τὴν οἰκουμένην ἐφώτισεν, ἀφιλαργυρίας τῷ κόσμῳ θησαυροὺς ἐναπέθετο, τὸ ὕψος ἡμῖν τῆς ταπεινοφροσύνης ὑπέδειξεν. Ἀλλὰ σοῖς λόγοις παιδεύων, Πάτερ, Ἰωάννη Χρυσόστομε, πρέσβευε τῷ Λόγῳ Χριστῷ τῷ Θεῷ, σωθῆναι τὰς ψυχὰς ἡμῶν.';
 
-export type ScrollFontFamily = 'EB Garamond' | 'Noto Serif' | 'Cormorant Garamond';
+export type ScrollFontFamily = 'Agion Oros X' | 'KS Byzantine' | 'GFS Gazis';
 export type ScrollBorderStyle = 'byzantine-frame' | 'royal-blue';
 export type ScrollInkStyle = 'rubric' | 'umber';
 export type ScrollCaseStyle = 'polytonic' | 'uncial';
@@ -21,7 +21,7 @@ export interface ScrollCanvasOptions {
 
 export const DEFAULT_SCROLL_OPTIONS: ScrollCanvasOptions = {
   text: DEFAULT_CHRYSOSTOM_TEXT,
-  fontFamily: 'EB Garamond',
+  fontFamily: 'Agion Oros X',
   fontSizeScalePct: 100,
   lineHeightRatio: 1.62,
   borderStyle: 'byzantine-frame',
@@ -130,6 +130,7 @@ export async function renderScrollBannerToCanvas(
 ): Promise<void> {
   if (typeof document !== 'undefined' && 'fonts' in document) {
     await document.fonts.ready;
+    await document.fonts.load(`400 48px "${options.fontFamily}"`).catch(() => {});
   }
 
   const W = targetWidthPx;
@@ -295,12 +296,12 @@ export async function renderScrollBannerToCanvas(
   const crossReserveH = options.showCrossHeader ? W * 0.095 : 0;
   const availTextH = faceH - crossReserveH - W * 0.06;
 
-  const setFont = (px: number, weight = 600) => {
-    ctx.font = `${weight} ${px}px "${options.fontFamily}", "EB Garamond", "Noto Serif", Georgia, serif`;
+  const setFont = (px: number, weight = 400) => {
+    ctx.font = `${weight} ${px}px "${options.fontFamily}", "Agion Oros X", "KS Byzantine", Georgia, serif`;
   };
 
   while (fontPx >= W * 0.025) {
-    setFont(fontPx, 600);
+    setFont(fontPx, 400);
     lines = balanceWrappedLines(ctx, displayText, safeTextWidth);
     const totalNeededH = lines.length * fontPx * options.lineHeightRatio;
     const widestLine = lines.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
@@ -339,7 +340,7 @@ export async function renderScrollBannerToCanvas(
 
   const textStartY = startContentY + crossReserveH + lineStep * 0.5;
 
-  setFont(fontPx, 600);
+  setFont(fontPx, 400);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

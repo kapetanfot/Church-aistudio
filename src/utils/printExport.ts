@@ -34,6 +34,12 @@ export const DECALOGUE_WALL_PORTRAIT: WallDimensions = {
   filenamePrefix: 'ten-commandments',
 };
 
+export const DECALOGUE_WALL_1600: WallDimensions = {
+  widthMm: 1600,
+  heightMm: 1500,
+  filenamePrefix: 'ten-commandments',
+};
+
 export type PrintDpi = 72 | 100 | 150 | 300;
 export type BleedStyle = 'none' | 'mirror' | 'solid';
 export type PanelCount = 1 | 2 | 3 | 4 | 6 | 8;
@@ -68,7 +74,7 @@ export function getPanelGrid(
   if (panelCount === 4) return { cols: 4, rows: 1 };
   if (panelCount === 3) return { cols: 3, rows: 1 };
   if (panelCount === 2) {
-    if (wall && wall.widthMm > wall.heightMm * 1.15) return { cols: 2, rows: 1 };
+    if (wall && wall.widthMm >= wall.heightMm) return { cols: 2, rows: 1 };
     return { cols: 1, rows: 2 };
   }
   return { cols: 1, rows: 1 };

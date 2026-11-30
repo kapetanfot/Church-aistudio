@@ -635,13 +635,13 @@ export const ScrollStudio: React.FC<ScrollStudioProps> = ({ externalExportTrigge
 
               {/* Font Family */}
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[#44403C]">Greek Typeface</span>
+                <span className="block text-xs font-medium text-[#44403C]">Byzantine Typeface</span>
                 <div className="grid grid-cols-3 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
                   {(
                     [
-                      ['EB Garamond', 'Garamond'],
-                      ['Noto Serif', 'Noto Serif'],
-                      ['Cormorant Garamond', 'Cormorant'],
+                      ['Agion Oros X', 'Agion Oros'],
+                      ['KS Byzantine', 'KS Byzantine'],
+                      ['GFS Gazis', 'GFS Gazis'],
                     ] as [ScrollFontFamily, string][]
                   ).map(([font, label]) => (
                     <button
@@ -838,7 +838,12 @@ export const ScrollStudio: React.FC<ScrollStudioProps> = ({ externalExportTrigge
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-2 py-3.5">
               <dt className="font-medium text-[#57534E]">Liturgical Text</dt>
-              <dd className="font-serif text-[#1C1917] leading-relaxed">{options.text}</dd>
+              <dd
+                className="text-[#1C1917] leading-relaxed"
+                style={{ fontFamily: `"${options.fontFamily}", "Agion Oros X", serif` }}
+              >
+                {options.text}
+              </dd>
             </div>
           </dl>
         </div>

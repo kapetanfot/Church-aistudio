@@ -5,6 +5,7 @@ import { ZoomablePlate } from './ZoomablePlate';
 import { loadImage } from '../utils/iconCompositor';
 import {
   BleedStyle,
+  DECALOGUE_WALL_1600,
   DECALOGUE_WALL_LANDSCAPE,
   DECALOGUE_WALL_PORTRAIT,
   DEFAULT_PRINT_CONFIG,
@@ -17,10 +18,11 @@ import {
 } from '../utils/printExport';
 import {
   DECALOGUE_SRC,
+  DEFAULT_DECALOGUE_1600_OPTIONS,
   DEFAULT_DECALOGUE_OPTIONS,
   DecalogueCanvasOptions,
   DecalogueFramingMode,
-  DecalogueOrientation,
+  DecalogueSizePreset,
   renderDecalogueBannerToCanvas,
 } from '../utils/decalogueRenderer';
 
@@ -29,15 +31,26 @@ type DecalogueRailTab = 'print' | 'framing';
 
 interface DecalogueStudioProps {
   externalExportTriggerRef?: React.MutableRefObject<(() => void) | null>;
+  initialSizePreset?: DecalogueSizePreset;
 }
 
 export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
   externalExportTriggerRef,
+  initialSizePreset = '2500x1500',
 }) => {
+  const defaultOptionsForTab: DecalogueCanvasOptions =
+    initialSizePreset === '1600x1500'
+      ? DEFAULT_DECALOGUE_1600_OPTIONS
+      : {
+          ...DEFAULT_DECALOGUE_OPTIONS,
+          sizePreset: initialSizePreset,
+          plateScalePct: initialSizePreset === '1500x2500' ? 100 : 92,
+        };
+
   const [viewMode, setViewMode] = useState<DecalogueViewMode>('print');
   const [railTab, setRailTab] = useState<DecalogueRailTab>('print');
   const [zoom, setZoom] = useState<number>(1);
-  const [options, setOptions] = useState<DecalogueCanvasOptions>(DEFAULT_DECALOGUE_OPTIONS);
+  const [options, setOptions] = useState<DecalogueCanvasOptions>(defaultOptionsForTab);
 
   const [printConfig, setPrintConfig] = useState<PrintPrepConfig>({
     ...DEFAULT_PRINT_CONFIG,
@@ -55,9 +68,11 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const activeWall =
-    options.orientation === 'landscape'
-      ? DECALOGUE_WALL_LANDSCAPE
-      : DECALOGUE_WALL_PORTRAIT;
+    options.sizePreset === '1600x1500'
+      ? DECALOGUE_WALL_1600
+      : options.sizePreset === '2500x1500'
+        ? DECALOGUE_WALL_LANDSCAPE
+        : DECALOGUE_WALL_PORTRAIT;
 
   useEffect(() => {
     let active = true;
@@ -112,11 +127,11 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
     });
   };
 
-  const handleOrientationChange = (orientation: DecalogueOrientation) => {
+  const handleSizePresetChange = (sizePreset: DecalogueSizePreset) => {
     setOptions((o) => ({
       ...o,
-      orientation,
-      plateScalePct: orientation === 'portrait' ? 100 : 92,
+      sizePreset,
+      plateScalePct: sizePreset === '1500x2500' ? 100 : 92,
     }));
   };
 
@@ -180,7 +195,8 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
     try {
       const img = sourceImg || (await loadImage(DECALOGUE_SRC));
       const masterCanvas = document.createElement('canvas');
-      await renderDecalogueBannerToCanvas(masterCanvas, img, options, 5000);
+      const proofLongEdge = options.sizePreset === '1600x1500' ? 4800 : 5000;
+      await renderDecalogueBannerToCanvas(masterCanvas, img, options, proofLongEdge);
       const blob = await new Promise<Blob>((resolve, reject) =>
         masterCanvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('PNG export failed'))),
@@ -188,7 +204,11 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
         )
       );
       const dimsLabel =
-        options.orientation === 'landscape' ? '2.5x1.5m' : '1.5x2.5m';
+        options.sizePreset === '1600x1500'
+          ? '1600x1500mm'
+          : options.sizePreset === '2500x1500'
+            ? '2.5x1.5m'
+            : '1.5x2.5m';
       triggerBlobDownload(blob, `ten-commandments-${dimsLabel}-proof.png`);
     } finally {
       setIsExporting(false);
@@ -209,7 +229,17 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
   const handleZoomOut = () => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(2))));
 
   const metersLabel =
-    options.orientation === 'landscape' ? '2.5 × 1.5 m' : '1.5 × 2.5 m';
+    options.sizePreset === '1600x1500'
+      ? '160 × 150 cm'
+      : options.sizePreset === '2500x1500'
+        ? '2.5 × 1.5 m'
+        : '1.5 × 2.5 m';
+  const shortDimLabel =
+    options.sizePreset === '1600x1500'
+      ? '1600×1500'
+      : options.sizePreset === '2500x1500'
+        ? '2.5×1.5m'
+        : '1.5×2.5m';
   const mmLabel = `${activeWall.widthMm} × ${activeWall.heightMm} mm`;
 
   return (
@@ -217,10 +247,10 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
       {/* Editorial Title Header */}
       <section className="mb-8 border-b border-[#E5DEC9] pb-7">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] mb-3">
-          <span>New Wall Canvas</span>
+          <span>Wall Canvas</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">
-            {metersLabel} ({mmLabel})
+            {mmLabel} ({metersLabel})
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">
@@ -232,7 +262,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
         </div>
 
         <h1 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-[#1C1917] max-w-3xl text-balance">
-          The Ten Commandments ({metersLabel})
+          The Ten Commandments ({options.sizePreset === '1600x1500' ? mmLabel : metersLabel})
         </h1>
       </section>
 
@@ -321,15 +351,23 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
             ) : (
               <div
                 className={
-                  options.orientation === 'portrait' ? 'mx-auto max-w-[440px]' : 'w-full'
+                  options.sizePreset === '1500x2500'
+                    ? 'mx-auto max-w-[440px]'
+                    : options.sizePreset === '1600x1500'
+                      ? 'mx-auto max-w-[680px]'
+                      : 'w-full'
                 }
               >
                 <ZoomablePlate
                   src={previewUrl}
-                  alt={`Ten Commandments (ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ) prepared on ${metersLabel} canvas`}
+                  alt={`Ten Commandments (ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ) prepared on ${mmLabel} (${metersLabel}) canvas`}
                   zoom={zoom}
                   aspectClass={
-                    options.orientation === 'landscape' ? 'aspect-[5/3]' : 'aspect-[3/5]'
+                    options.sizePreset === '1600x1500'
+                      ? 'aspect-[16/15]'
+                      : options.sizePreset === '2500x1500'
+                        ? 'aspect-[5/3]'
+                        : 'aspect-[3/5]'
                   }
                 />
               </div>
@@ -347,59 +385,70 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
         {/* Right Rail: Print Setup / Framing & Orientation */}
         <aside className="border border-[#DFD8CA] bg-[#F7F4EE] p-6 space-y-6">
           <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
-            <button
-              type="button"
-              onClick={() => setRailTab('print')}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                railTab === 'print'
-                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              2.5×1.5m Print Prep
-            </button>
-            <button
-              type="button"
-              onClick={() => setRailTab('framing')}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                railTab === 'framing'
-                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              Framing &amp; Layout
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setRailTab('print')}
+                className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  railTab === 'print'
+                    ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                    : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                {shortDimLabel} Print Prep
+              </button>
+              <button
+                type="button"
+                onClick={() => setRailTab('framing')}
+                className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  railTab === 'framing'
+                    ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                    : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                Framing &amp; Layout
+              </button>
+            </div>
 
           {railTab === 'print' ? (
             <div className="space-y-5">
-              {/* Orientation Quick Switch inside Print Prep */}
+              {/* Size Preset Quick Switch inside Print Prep */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-medium text-[#44403C]">
                   Canvas Dimensions
                 </span>
-                <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
                   <button
                     type="button"
-                    onClick={() => handleOrientationChange('landscape')}
-                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      options.orientation === 'landscape'
+                    onClick={() => handleSizePresetChange('1600x1500')}
+                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '1600x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    2.5 × 1.5 m (Wide)
+                    1600 × 1500
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleOrientationChange('portrait')}
-                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      options.orientation === 'portrait'
+                    onClick={() => handleSizePresetChange('2500x1500')}
+                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '2500x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    1.5 × 2.5 m (Tall)
+                    2.5 × 1.5 m
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSizePresetChange('1500x2500')}
+                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '1500x2500'
+                        ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    1.5 × 2.5 m
                   </button>
                 </div>
               </div>
@@ -647,7 +696,12 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     Save Quick Proof PNG (
-                    {options.orientation === 'landscape' ? '5000 × 3000 px' : '3000 × 5000 px'})
+                    {options.sizePreset === '1600x1500'
+                      ? '4800 × 4500 px'
+                      : options.sizePreset === '2500x1500'
+                        ? '5000 × 3000 px'
+                        : '3000 × 5000 px'}
+                    )
                   </span>
                 </button>
 
@@ -667,8 +721,8 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setOptions(DEFAULT_DECALOGUE_OPTIONS)}
-                  disabled={JSON.stringify(options) === JSON.stringify(DEFAULT_DECALOGUE_OPTIONS)}
+                  onClick={() => setOptions(defaultOptionsForTab)}
+                  disabled={JSON.stringify(options) === JSON.stringify(defaultOptionsForTab)}
                   className="inline-flex items-center gap-1 text-xs font-medium text-[#78350F] hover:text-[#5C280B] disabled:opacity-40 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -676,33 +730,44 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                 </button>
               </div>
 
-              {/* Canvas Orientation */}
+              {/* Canvas Dimensions */}
               <div className="space-y-1.5">
                 <span className="block text-xs font-medium text-[#44403C]">
-                  Canvas Orientation
+                  Canvas Dimensions
                 </span>
-                <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
                   <button
                     type="button"
-                    onClick={() => handleOrientationChange('landscape')}
-                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      options.orientation === 'landscape'
+                    onClick={() => handleSizePresetChange('1600x1500')}
+                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '1600x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    2.5 × 1.5 m (Wide)
+                    1600 × 1500
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleOrientationChange('portrait')}
-                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      options.orientation === 'portrait'
+                    onClick={() => handleSizePresetChange('2500x1500')}
+                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '2500x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    1.5 × 2.5 m (Tall)
+                    2.5 × 1.5 m
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSizePresetChange('1500x2500')}
+                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '1500x2500'
+                        ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    1.5 × 2.5 m
                   </button>
                 </div>
               </div>
@@ -804,9 +869,11 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-2 py-3.5">
               <dt className="font-medium text-[#57534E]">300 DPI Print Sheet</dt>
               <dd className="font-mono tabular-nums text-[#1C1917]">
-                {options.orientation === 'landscape'
-                  ? '2580 × 1580 mm · 30,472 × 18,661 px with 40 mm wrap (or 29,528 × 17,717 px at 0 mm)'
-                  : '1580 × 2580 mm · 18,661 × 30,472 px with 40 mm wrap (or 17,717 × 29,528 px at 0 mm)'}
+                {options.sizePreset === '1600x1500'
+                  ? '1680 × 1580 mm · 19,843 × 18,661 px with 40 mm wrap (or 18,898 × 17,717 px at 0 mm)'
+                  : options.sizePreset === '2500x1500'
+                    ? '2580 × 1580 mm · 30,472 × 18,661 px with 40 mm wrap (or 29,528 × 17,717 px at 0 mm)'
+                    : '1580 × 2580 mm · 18,661 × 30,472 px with 40 mm wrap (or 17,717 × 29,528 px at 0 mm)'}
               </dd>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-2 py-3.5">

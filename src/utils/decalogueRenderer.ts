@@ -8,18 +8,25 @@ const INNER_CROP = {
   h: 4566,
 };
 
-export type DecalogueOrientation = 'landscape' | 'portrait';
+export type DecalogueSizePreset = '2500x1500' | '1500x2500' | '1600x1500';
 export type DecalogueFramingMode = 'ambient-crisp' | 'full-image' | 'bronze-matte';
 
 export interface DecalogueCanvasOptions {
-  orientation: DecalogueOrientation;
+  sizePreset: DecalogueSizePreset;
   framingMode: DecalogueFramingMode;
   plateScalePct: number; // 76 to 100
   showGoldFrame: boolean;
 }
 
 export const DEFAULT_DECALOGUE_OPTIONS: DecalogueCanvasOptions = {
-  orientation: 'landscape',
+  sizePreset: '2500x1500',
+  framingMode: 'ambient-crisp',
+  plateScalePct: 92,
+  showGoldFrame: true,
+};
+
+export const DEFAULT_DECALOGUE_1600_OPTIONS: DecalogueCanvasOptions = {
+  sizePreset: '1600x1500',
   framingMode: 'ambient-crisp',
   plateScalePct: 92,
   showGoldFrame: true,
@@ -57,8 +64,8 @@ function drawTwinGoldFrame(
 }
 
 /**
- * Renders the attached "ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ" artwork onto a 2.5 × 1.5 m (2500 × 1500 mm)
- * or 1.5 × 2.5 m (1500 × 2500 mm) print master canvas.
+ * Renders the "ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ" artwork onto 2500 × 1500 mm, 1500 × 2500 mm,
+ * or 1600 × 1500 mm print master canvases.
  */
 export async function renderDecalogueBannerToCanvas(
   targetCanvas: HTMLCanvasElement,
@@ -66,9 +73,15 @@ export async function renderDecalogueBannerToCanvas(
   options: DecalogueCanvasOptions,
   targetLongEdgePx = 1800
 ): Promise<void> {
-  const isLandscape = options.orientation === 'landscape';
-  const W = isLandscape ? targetLongEdgePx : Math.round(targetLongEdgePx * (1500 / 2500));
-  const H = isLandscape ? Math.round(targetLongEdgePx * (1500 / 2500)) : targetLongEdgePx;
+  const isLandscape = options.sizePreset !== '1500x2500';
+  const ratio =
+    options.sizePreset === '1600x1500'
+      ? 1600 / 1500
+      : options.sizePreset === '2500x1500'
+        ? 2500 / 1500
+        : 1500 / 2500;
+  const W = isLandscape ? targetLongEdgePx : Math.round(targetLongEdgePx * ratio);
+  const H = isLandscape ? Math.round(targetLongEdgePx / ratio) : targetLongEdgePx;
 
   if (targetCanvas.width !== W) targetCanvas.width = W;
   if (targetCanvas.height !== H) targetCanvas.height = H;
