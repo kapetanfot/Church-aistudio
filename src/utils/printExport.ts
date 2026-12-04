@@ -40,6 +40,24 @@ export const DECALOGUE_WALL_1600: WallDimensions = {
   filenamePrefix: 'ten-commandments',
 };
 
+export const DECALOGUE_WALL_1500x1600: WallDimensions = {
+  widthMm: 1500,
+  heightMm: 1600,
+  filenamePrefix: 'ten-commandments',
+};
+
+export const DECALOGUE_WALL_FIT_PAGE: WallDimensions = {
+  widthMm: 1500,
+  heightMm: 2378,
+  filenamePrefix: 'ten-commandments',
+};
+
+export const BLANK_WALL_1500x1600: WallDimensions = {
+  widthMm: 1500,
+  heightMm: 1600,
+  filenamePrefix: 'blank-canvas',
+};
+
 export type PrintDpi = 72 | 100 | 150 | 300;
 export type BleedStyle = 'none' | 'mirror' | 'solid';
 export type PanelCount = 1 | 2 | 3 | 4 | 6 | 8;

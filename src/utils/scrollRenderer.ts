@@ -1,10 +1,10 @@
-export const BLANK_SCROLL_SRC = '/src/assets/images/blank_byzantine_scroll_1795855288103.jpg';
+export const BLANK_SCROLL_SRC = '/assets/vertical-scroll-clean.jpg';
 
 export const DEFAULT_CHRYSOSTOM_TEXT =
   'Ἡ τοῦ στόματός σου καθάπερ πυρσός ἐκλάμψασα χάρις, τὴν οἰκουμένην ἐφώτισεν, ἀφιλαργυρίας τῷ κόσμῳ θησαυροὺς ἐναπέθετο, τὸ ὕψος ἡμῖν τῆς ταπεινοφροσύνης ὑπέδειξεν. Ἀλλὰ σοῖς λόγοις παιδεύων, Πάτερ, Ἰωάννη Χρυσόστομε, πρέσβευε τῷ Λόγῳ Χριστῷ τῷ Θεῷ, σωθῆναι τὰς ψυχὰς ἡμῶν.';
 
 export type ScrollFontFamily = 'Agion Oros X' | 'KS Byzantine' | 'GFS Gazis';
-export type ScrollBorderStyle = 'byzantine-frame' | 'royal-blue';
+export type ScrollBorderStyle = 'cropped' | 'byzantine-frame';
 export type ScrollInkStyle = 'rubric' | 'umber';
 export type ScrollCaseStyle = 'polytonic' | 'uncial';
 
@@ -24,7 +24,7 @@ export const DEFAULT_SCROLL_OPTIONS: ScrollCanvasOptions = {
   fontFamily: 'Agion Oros X',
   fontSizeScalePct: 100,
   lineHeightRatio: 1.62,
-  borderStyle: 'byzantine-frame',
+  borderStyle: 'cropped',
   inkStyle: 'rubric',
   caseStyle: 'polytonic',
   showCrossHeader: true,
@@ -119,8 +119,8 @@ function drawByzantineCross(
 }
 
 /**
- * Renders the 47 × 150 cm (470 × 1500 mm, exact 47:150 aspect ratio) St. John Chrysostom scroll banner
- * onto `targetCanvas` at configurable width (e.g. 940×3000 for live preview, or 3760×12000 for 300 DPI master).
+ * Renders the vertical, tightly cropped 47 × 150 cm (470 × 1500 mm) St. John Chrysostom
+ * Byzantine scroll banner onto `targetCanvas`.
  */
 export async function renderScrollBannerToCanvas(
   targetCanvas: HTMLCanvasElement,
@@ -134,7 +134,7 @@ export async function renderScrollBannerToCanvas(
   }
 
   const W = targetWidthPx;
-  const H = Math.round((W * 1500) / 470); // exact 47:150 ratio (940x3000 or 3760x12000)
+  const H = Math.round((W * 1500) / 470); // exact 47:150 ratio (940x3000 or 2820x9000)
   if (targetCanvas.width !== W) targetCanvas.width = W;
   if (targetCanvas.height !== H) targetCanvas.height = H;
 
@@ -144,45 +144,43 @@ export async function renderScrollBannerToCanvas(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  // 1. Uniform liturgical deep royal-blue backdrop matching scroll artwork edge (4, 58, 111)
-  ctx.fillStyle = '#043A6F';
+  ctx.fillStyle = '#C7B08A';
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Seamless 7-slice vertical scroll elongation keeping top/bottom curls & side notches strictly 1:1
-  // Source image is 768 x 1376; scroll bbox is x=114..653 (539px wide), y=76..1299
+  // Seamless edge-to-edge vertical 7-slice scroll elongation keeping top/bottom curls 1:1
+  // Source image (768 × 1376) fills horizontally from edge to edge with Byzantine borders at x=28..106 & 662..740
   const srcW = blankScrollImg.naturalWidth || 768;
-  const srcCropX = Math.round(srcW * (104 / 768));
-  const srcCropW = Math.round(srcW * (560 / 768)); // includes ~10px blue feather margin each side
-  const scrollBoxSrcW = 539 * (srcW / 768);
+  const srcH = blankScrollImg.naturalHeight || 1376;
 
-  const desiredScrollWidth = W * (options.borderStyle === 'byzantine-frame' ? 0.79 : 0.82);
-  const drawScale = desiredScrollWidth / scrollBoxSrcW;
-  const drawW = srcCropW * drawScale;
-  const drawX = (W - drawW) / 2;
+  // Tightly crop 2px inside outer source edges so no edge antialiasing artifacts appear
+  const srcCropX = Math.round(srcW * (2 / 768));
+  const srcCropW = srcW - srcCropX * 2;
 
-  const topSrcY = 68;
-  const midSrcY1 = 540;
-  const midSrcY2 = 880;
-  const botSrcY = 1308;
+  const frameInset = options.borderStyle === 'byzantine-frame' ? W * (18 / 470) : 0;
+  const drawW = W - frameInset * 2;
+  const drawHBase = H - frameInset * 2;
+  const drawX = frameInset;
+  const topY = frameInset;
+  const drawScale = drawW / srcCropW;
 
-  const topH = (midSrcY1 - topSrcY) * drawScale;
-  const botH = (botSrcY - midSrcY2) * drawScale;
+  // Symmetry-aligned split lines in 768x1376 source straddling rosette center y=688
+  const midSrcY1 = Math.round(srcH * (392 / 1376));
+  const midSrcY2 = Math.round(srcH * (984 / 1376));
+
+  const topH = midSrcY1 * drawScale;
+  const botH = (srcH - midSrcY2) * drawScale;
   const midBandSrcH = midSrcY2 - midSrcY1;
   const midBandDrawH = midBandSrcH * drawScale;
+  const midGapH = Math.max(0, drawHBase - topH - botH);
 
-  const topMargin = H * 0.056;
-  const bottomMargin = H * 0.056;
-  const totalScrollH = H - topMargin - bottomMargin;
-  const midGapH = Math.max(0, totalScrollH - topH - botH);
-
-  // Middle notch-free mirrored bands (C0 continuous transitions at 540 and 880)
+  // Middle alternating mirrored bands (C0 continuous transitions at 392 and 984)
   if (midGapH > 0) {
     let oddSegCount = Math.max(1, Math.round(midGapH / midBandDrawH));
     if (oddSegCount % 2 === 0) oddSegCount += 1;
     const exactSegH = midGapH / oddSegCount;
 
     for (let i = 0; i < oddSegCount; i++) {
-      const yPos = topMargin + topH + i * exactSegH;
+      const yPos = topY + topH + i * exactSegH;
       const isFlipped = i % 2 === 1;
       ctx.save();
       if (isFlipped) {
@@ -216,33 +214,33 @@ export async function renderScrollBannerToCanvas(
     }
   }
 
-  // Draw top curl band (y=68..540)
+  // Draw top curl band (y=0..midSrcY1)
   ctx.drawImage(
     blankScrollImg,
     srcCropX,
-    topSrcY,
+    0,
     srcCropW,
-    midSrcY1 - topSrcY,
+    midSrcY1,
     drawX,
-    topMargin,
+    topY,
     drawW,
     topH
   );
 
-  // Draw bottom curl band (y=880..1308)
+  // Draw bottom curl band (y=midSrcY2..srcH)
   ctx.drawImage(
     blankScrollImg,
     srcCropX,
     midSrcY2,
     srcCropW,
-    botSrcY - midSrcY2,
+    srcH - midSrcY2,
     drawX,
-    topMargin + topH + midGapH,
+    topY + topH + midGapH,
     drawW,
     botH
   );
 
-  // 3. Optional outer Byzantine Vermilion & Gold frame border matching the diptych plate
+  // Optional outer Byzantine Vermilion & Gold frame border
   if (options.borderStyle === 'byzantine-frame') {
     const pxPerMm = W / 470;
     const outerBurnt = 9.5 * pxPerMm;
@@ -250,38 +248,36 @@ export async function renderScrollBannerToCanvas(
     const vermilion = 5.5 * pxPerMm;
     const gold2 = 1.8 * pxPerMm;
 
-    // Outer dark burgundy-crimson margin
     ctx.strokeStyle = '#4B0D03';
     ctx.lineWidth = outerBurnt;
     ctx.strokeRect(outerBurnt / 2, outerBurnt / 2, W - outerBurnt, H - outerBurnt);
 
-    // Outer gold hairline
     const g1Off = outerBurnt + gold1 / 2;
     ctx.strokeStyle = '#D4A143';
     ctx.lineWidth = gold1;
     ctx.strokeRect(g1Off, g1Off, W - g1Off * 2, H - g1Off * 2);
 
-    // Inner vermilion red band
     const vOff = outerBurnt + gold1 + vermilion / 2;
     ctx.strokeStyle = '#7A180B';
     ctx.lineWidth = vermilion;
     ctx.strokeRect(vOff, vOff, W - vOff * 2, H - vOff * 2);
 
-    // Inner gold hairline
     const g2Off = outerBurnt + gold1 + vermilion + gold2 / 2;
     ctx.strokeStyle = '#D4A143';
     ctx.lineWidth = gold2;
     ctx.strokeRect(g2Off, g2Off, W - g2Off * 2, H - g2Off * 2);
   }
 
-  // 4. Crisp polytonic Greek calligraphy layout inside inner writable parchment face
-  // Inner parchment flat zone spans y from ~(topMargin + 150*drawScale) to ~(topMargin + totalScrollH - 148*drawScale)
-  const faceTop = topMargin + 168 * drawScale;
-  const faceBottom = topMargin + totalScrollH - 165 * drawScale;
+  // Crisp polytonic Greek calligraphy layout inside the central vellum well (between left/right gold borders)
+  // Top shadow finishes cleanly around y=245 in 1376px source; bottom shadow begins around y=1115 in 1376px source.
+  const topShadowClearPx = Math.round(srcH * (252 / 1376)) * drawScale;
+  const botShadowClearPx = (srcH - Math.round(srcH * (1108 / 1376))) * drawScale;
+  const faceTop = topY + topShadowClearPx;
+  const faceBottom = topY + drawHBase - botShadowClearPx;
   const faceH = faceBottom - faceTop;
-  // Center X of parchment face inside blank scroll (in 768px image, face inner is 164..604 -> center ~384)
   const centerX = W / 2;
-  const safeTextWidth = scrollBoxSrcW * drawScale * 0.68; // keeps clean parchment margins inside curled edges
+  // Inner gold borders span x=106..662 (72.4% of width); use 57% of drawW so lines never crowd the illuminated bands
+  const safeTextWidth = drawW * 0.57;
 
   const displayText =
     options.caseStyle === 'uncial'
@@ -289,7 +285,7 @@ export async function renderScrollBannerToCanvas(
       : options.text;
 
   // Auto-fit base font size cleanly inside faceH so ALL lines fit effortlessly with room to spare
-  const baseFontPx = Math.round(W * 0.056 * (options.fontSizeScalePct / 100));
+  const baseFontPx = Math.round(drawW * 0.060 * (options.fontSizeScalePct / 100));
   let fontPx = baseFontPx;
   let lines: string[] = [];
 

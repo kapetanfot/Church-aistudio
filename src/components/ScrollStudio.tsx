@@ -85,7 +85,7 @@ export const ScrollStudio: React.FC<ScrollStudioProps> = ({ externalExportTrigge
 
   const printDims = useMemo(() => getPrintDimensions(printConfig, SCROLL_WALL), [printConfig]);
 
-  const bleedFillColor = options.borderStyle === 'byzantine-frame' ? '#4B0D03' : '#043A6F';
+  const bleedFillColor = options.borderStyle === 'byzantine-frame' ? '#4B0D03' : '#C7B08A';
 
   const handleDpiChange = (dpi: PrintDpi) => {
     setPrintError(null);
@@ -715,12 +715,12 @@ export const ScrollStudio: React.FC<ScrollStudioProps> = ({ externalExportTrigge
 
               {/* Border Style */}
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[#44403C]">Canvas Border</span>
+                <span className="block text-xs font-medium text-[#44403C]">Canvas Edge</span>
                 <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
                   {(
                     [
+                      ['cropped', 'Cropped Edge-to-Edge'],
                       ['byzantine-frame', 'Byzantine Frame'],
-                      ['royal-blue', 'Clean Royal Blue'],
                     ] as [ScrollBorderStyle, string][]
                   ).map(([bs, label]) => (
                     <button

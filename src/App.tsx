@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Printer, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { BlankCanvasStudio } from './components/BlankCanvasStudio';
 import { DecalogueStudio } from './components/DecalogueStudio';
 import { PrintGuideViewer } from './components/PrintGuideViewer';
 import { ScrollStudio } from './components/ScrollStudio';
@@ -32,12 +33,18 @@ const TOP_SCENES_SRC = '/assets/aistudio/image_715ac347_21f298fc.jpg';
 const PREBUILT_COMPOSITE_SRC = '/assets/swapped-icon.png';
 const PRINT_MASTER_3X_SRC = '/assets/print-master-3x.jpg';
 
-type CanvasProject = 'decalogue-1600' | 'decalogue' | 'scroll' | 'diptych';
+type CanvasProject =
+  | 'blank-1500x1600'
+  | 'decalogue-1500x1600'
+  | 'decalogue-1600'
+  | 'decalogue'
+  | 'scroll'
+  | 'diptych';
 type ViewMode = 'composite' | 'print' | 'split' | 'sources';
 type ExportFormat = 'png' | 'jpeg' | 'webp';
 
 export default function App() {
-  const [activeCanvas, setActiveCanvas] = useState<CanvasProject>('decalogue-1600');
+  const [activeCanvas, setActiveCanvas] = useState<CanvasProject>('decalogue-1500x1600');
   const [viewMode, setViewMode] = useState<ViewMode>('print');
   const [zoom, setZoom] = useState<number>(1);
   const [options, setOptions] = useState<CompositionOptions>(DEFAULT_COMPOSITION);
@@ -55,6 +62,8 @@ export default function App() {
     printMaster: HTMLImageElement | null;
   } | null>(null);
   const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const blank1500x1600ExportTriggerRef = useRef<(() => void) | null>(null);
+  const decalogue1500x1600ExportTriggerRef = useRef<(() => void) | null>(null);
   const decalogue1600ExportTriggerRef = useRef<(() => void) | null>(null);
   const decalogueExportTriggerRef = useRef<(() => void) | null>(null);
   const scrollExportTriggerRef = useRef<(() => void) | null>(null);
@@ -188,7 +197,7 @@ export default function App() {
     <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917]">
       {/* Top Bar Contract: 3 zones */}
       <header className="border-b border-[#E5DEC9] bg-[#FBF9F5]">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-8 px-6 py-4 lg:px-10">
+        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-6 px-6 py-4 lg:px-10">
           <a
             href="#top"
             className="font-editorial text-xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0"
@@ -199,59 +208,85 @@ export default function App() {
           <div
             role="tablist"
             aria-label="Canvas projects"
-            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[#DFD8CA] bg-[#F3EFE6] p-1"
+            className="inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-md border border-[#DFD8CA] bg-[#F3EFE6] p-1"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCanvas === 'blank-1500x1600'}
+              onClick={() => setActiveCanvas('blank-1500x1600')}
+              className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeCanvas === 'blank-1500x1600'
+                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              1500×1600 · Full Scroll
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCanvas === 'decalogue-1500x1600'}
+              onClick={() => setActiveCanvas('decalogue-1500x1600')}
+              className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeCanvas === 'decalogue-1500x1600'
+                  ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              1500×1600 · Decalogue
+            </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeCanvas === 'decalogue-1600'}
               onClick={() => setActiveCanvas('decalogue-1600')}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeCanvas === 'decalogue-1600'
                   ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                   : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
-              1600 × 1500 · Ten Commandments
+              1600×1500 · Decalogue
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeCanvas === 'decalogue'}
               onClick={() => setActiveCanvas('decalogue')}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeCanvas === 'decalogue'
                   ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                   : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
-              2.5 × 1.5 m · Ten Commandments
+              2.5×1.5m · Decalogue
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeCanvas === 'scroll'}
               onClick={() => setActiveCanvas('scroll')}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeCanvas === 'scroll'
                   ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                   : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
-              47 × 150 cm · Chrysostom Scroll
+              47×150 · Scroll
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeCanvas === 'diptych'}
               onClick={() => setActiveCanvas('diptych')}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeCanvas === 'diptych'
                   ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                   : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
-              405 × 250 cm · Diptych
+              405×250 · Diptych
             </button>
           </div>
 
@@ -259,7 +294,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                if (activeCanvas === 'decalogue-1600') {
+                if (activeCanvas === 'blank-1500x1600') {
+                  blank1500x1600ExportTriggerRef.current?.();
+                } else if (activeCanvas === 'decalogue-1500x1600') {
+                  decalogue1500x1600ExportTriggerRef.current?.();
+                } else if (activeCanvas === 'decalogue-1600') {
                   decalogue1600ExportTriggerRef.current?.();
                 } else if (activeCanvas === 'decalogue') {
                   decalogueExportTriggerRef.current?.();
@@ -280,17 +319,21 @@ export default function App() {
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               <span>
-                {activeCanvas === 'decalogue-1600'
-                  ? 'Export 1600×1500'
-                  : activeCanvas === 'decalogue'
-                    ? 'Export 2.5×1.5m'
-                    : activeCanvas === 'scroll'
-                      ? 'Export 47×150 cm'
-                      : isExporting
-                        ? 'Exporting...'
-                        : viewMode === 'print'
-                          ? `Export ${WALL_WIDTH_MM}×${WALL_HEIGHT_MM} mm`
-                          : `Download ${exportFormat.toUpperCase()}`}
+                {activeCanvas === 'blank-1500x1600'
+                  ? 'Export 1500×1600'
+                  : activeCanvas === 'decalogue-1500x1600'
+                    ? 'Export 1500×1600'
+                    : activeCanvas === 'decalogue-1600'
+                      ? 'Export 1600×1500'
+                      : activeCanvas === 'decalogue'
+                        ? 'Export 2.5×1.5m'
+                        : activeCanvas === 'scroll'
+                          ? 'Export 47×150 cm'
+                          : isExporting
+                            ? 'Exporting...'
+                            : viewMode === 'print'
+                              ? `Export ${WALL_WIDTH_MM}×${WALL_HEIGHT_MM} mm`
+                              : `Download ${exportFormat.toUpperCase()}`}
               </span>
             </button>
           </div>
@@ -298,7 +341,18 @@ export default function App() {
       </header>
 
       <main id="top" className="mx-auto max-w-[1360px] px-6 py-8 lg:px-10 lg:py-10">
-        {activeCanvas === 'decalogue-1600' ? (
+        {activeCanvas === 'blank-1500x1600' ? (
+          <BlankCanvasStudio
+            key="blank-1500x1600"
+            externalExportTriggerRef={blank1500x1600ExportTriggerRef}
+          />
+        ) : activeCanvas === 'decalogue-1500x1600' ? (
+          <DecalogueStudio
+            key="decalogue-1500x1600"
+            initialSizePreset="1500x1600"
+            externalExportTriggerRef={decalogue1500x1600ExportTriggerRef}
+          />
+        ) : activeCanvas === 'decalogue-1600' ? (
           <DecalogueStudio
             key="decalogue-1600"
             initialSizePreset="1600x1500"

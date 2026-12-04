@@ -5,23 +5,32 @@ import { ZoomablePlate } from './ZoomablePlate';
 import { loadImage } from '../utils/iconCompositor';
 import {
   BleedStyle,
+  DECALOGUE_WALL_1500x1600,
   DECALOGUE_WALL_1600,
+  DECALOGUE_WALL_FIT_PAGE,
   DECALOGUE_WALL_LANDSCAPE,
   DECALOGUE_WALL_PORTRAIT,
   DEFAULT_PRINT_CONFIG,
   PanelCount,
   PrintDpi,
   PrintPrepConfig,
+  WallDimensions,
   exportPrintSheet,
+  getPanelGrid,
   getPrintDimensions,
+  mmToPx,
   triggerBlobDownload,
 } from '../utils/printExport';
 import {
+  ALTERNATE_DECALOGUE_SRC,
   DECALOGUE_SRC,
+  DEFAULT_DECALOGUE_1500x1600_OPTIONS,
   DEFAULT_DECALOGUE_1600_OPTIONS,
+  DEFAULT_DECALOGUE_FIT_PAGE_OPTIONS,
   DEFAULT_DECALOGUE_OPTIONS,
   DecalogueCanvasOptions,
   DecalogueFramingMode,
+  DecalogueScrollVariant,
   DecalogueSizePreset,
   renderDecalogueBannerToCanvas,
 } from '../utils/decalogueRenderer';
@@ -39,13 +48,17 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
   initialSizePreset = '2500x1500',
 }) => {
   const defaultOptionsForTab: DecalogueCanvasOptions =
-    initialSizePreset === '1600x1500'
-      ? DEFAULT_DECALOGUE_1600_OPTIONS
-      : {
-          ...DEFAULT_DECALOGUE_OPTIONS,
-          sizePreset: initialSizePreset,
-          plateScalePct: initialSizePreset === '1500x2500' ? 100 : 92,
-        };
+    initialSizePreset === 'fit-page'
+      ? DEFAULT_DECALOGUE_FIT_PAGE_OPTIONS
+      : initialSizePreset === '1500x1600'
+        ? DEFAULT_DECALOGUE_1500x1600_OPTIONS
+        : initialSizePreset === '1600x1500'
+          ? DEFAULT_DECALOGUE_1600_OPTIONS
+          : {
+              ...DEFAULT_DECALOGUE_OPTIONS,
+              sizePreset: initialSizePreset,
+              plateScalePct: 100,
+            };
 
   const [viewMode, setViewMode] = useState<DecalogueViewMode>('print');
   const [railTab, setRailTab] = useState<DecalogueRailTab>('print');
@@ -68,15 +81,22 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const activeWall =
-    options.sizePreset === '1600x1500'
-      ? DECALOGUE_WALL_1600
-      : options.sizePreset === '2500x1500'
-        ? DECALOGUE_WALL_LANDSCAPE
-        : DECALOGUE_WALL_PORTRAIT;
+    options.sizePreset === 'fit-page'
+      ? DECALOGUE_WALL_FIT_PAGE
+      : options.sizePreset === '1500x1600'
+        ? DECALOGUE_WALL_1500x1600
+        : options.sizePreset === '1600x1500'
+          ? DECALOGUE_WALL_1600
+          : options.sizePreset === '2500x1500'
+            ? DECALOGUE_WALL_LANDSCAPE
+            : DECALOGUE_WALL_PORTRAIT;
+
+  const activeSrc =
+    options.scrollVariant === 'wooden-roller' ? ALTERNATE_DECALOGUE_SRC : DECALOGUE_SRC;
 
   useEffect(() => {
     let active = true;
-    loadImage(DECALOGUE_SRC)
+    loadImage(activeSrc)
       .then((img) => {
         if (active) setSourceImg(img);
       })
@@ -86,7 +106,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeSrc]);
 
   useEffect(() => {
     if (!sourceImg) return;
@@ -111,28 +131,64 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
     [printConfig, activeWall]
   );
 
-  const bleedFillColor = options.framingMode === 'bronze-matte' ? '#1A0E07' : '#25140B';
+  const bleedFillColor =
+    options.scrollVariant === 'wooden-roller'
+      ? options.framingMode === 'bronze-matte'
+        ? '#1A0E07'
+        : options.framingMode === 'ambient-crisp'
+          ? '#2B180D'
+          : options.framingMode === 'full-image'
+            ? '#F7F4ED'
+            : '#EAE0CE'
+      : options.framingMode === 'bronze-matte'
+        ? '#1A0E07'
+        : '#25140B';
+
+  const exceedsPngLimit = (cfg: PrintPrepConfig, wall: WallDimensions) => {
+    const effBleed = cfg.bleedStyle === 'none' ? 0 : cfg.bleedMm;
+    const { cols, rows } = getPanelGrid(cfg.panelCount, wall);
+    const maxWmm = wall.widthMm / cols + effBleed + (cols > 1 ? cfg.overlapMm : 0);
+    const maxHmm = wall.heightMm / rows + effBleed + (rows > 1 ? cfg.overlapMm : 0);
+    const sheetWmm = cols === 1 ? wall.widthMm + effBleed * 2 : maxWmm;
+    const sheetHmm = rows === 1 ? wall.heightMm + effBleed * 2 : maxHmm;
+    return mmToPx(sheetWmm, cfg.dpi) > 16384 || mmToPx(sheetHmm, cfg.dpi) > 16384;
+  };
 
   const handleDpiChange = (dpi: PrintDpi) => {
     setPrintError(null);
     setPrintStatus(null);
     setPrintConfig((c) => {
-      if (dpi === 300 && c.format === 'png' && c.panelCount !== 6) {
-        return { ...c, dpi, panelCount: 6 };
+      const next = { ...c, dpi };
+      if (next.format === 'png' && exceedsPngLimit(next, activeWall)) {
+        return { ...next, panelCount: 6 };
       }
-      if (dpi === 150 && c.format === 'png' && c.panelCount === 1) {
-        return { ...c, dpi, panelCount: 2 };
-      }
-      return { ...c, dpi };
+      return next;
     });
   };
 
   const handleSizePresetChange = (sizePreset: DecalogueSizePreset) => {
+    const nextWall =
+      sizePreset === 'fit-page'
+        ? DECALOGUE_WALL_FIT_PAGE
+        : sizePreset === '1500x1600'
+          ? DECALOGUE_WALL_1500x1600
+          : sizePreset === '1600x1500'
+            ? DECALOGUE_WALL_1600
+            : sizePreset === '2500x1500'
+              ? DECALOGUE_WALL_LANDSCAPE
+              : DECALOGUE_WALL_PORTRAIT;
     setOptions((o) => ({
       ...o,
       sizePreset,
-      plateScalePct: sizePreset === '1500x2500' ? 100 : 92,
+      stretchToFill: false,
+      plateScalePct:
+        o.framingMode === 'cropped-fit' || sizePreset === 'fit-page' || sizePreset === '1500x2500'
+          ? 100
+          : 92,
     }));
+    setPrintConfig((c) =>
+      c.format === 'png' && exceedsPngLimit(c, nextWall) ? { ...c, format: 'jpeg' } : c
+    );
   };
 
   const handlePrintExport = async (singlePanelIndex?: number) => {
@@ -140,7 +196,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
     setIsExporting(true);
     setPrintError(null);
     try {
-      const img = sourceImg || (await loadImage(DECALOGUE_SRC));
+      const img = sourceImg || (await loadImage(activeSrc));
       setPrintStatus('Preparing full-resolution Decalogue print master...');
       await new Promise((r) => setTimeout(r, 20));
 
@@ -193,9 +249,10 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
     if (isExporting) return;
     setIsExporting(true);
     try {
-      const img = sourceImg || (await loadImage(DECALOGUE_SRC));
+      const img = sourceImg || (await loadImage(activeSrc));
       const masterCanvas = document.createElement('canvas');
-      const proofLongEdge = options.sizePreset === '1600x1500' ? 4800 : 5000;
+      const proofLongEdge =
+        options.sizePreset === '1500x1600' || options.sizePreset === '1600x1500' ? 4800 : 5000;
       await renderDecalogueBannerToCanvas(masterCanvas, img, options, proofLongEdge);
       const blob = await new Promise<Blob>((resolve, reject) =>
         masterCanvas.toBlob(
@@ -204,11 +261,15 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
         )
       );
       const dimsLabel =
-        options.sizePreset === '1600x1500'
-          ? '1600x1500mm'
-          : options.sizePreset === '2500x1500'
-            ? '2.5x1.5m'
-            : '1.5x2.5m';
+        options.sizePreset === 'fit-page'
+          ? 'fit-page'
+          : options.sizePreset === '1500x1600'
+            ? '1500x1600mm'
+            : options.sizePreset === '1600x1500'
+              ? '1600x1500mm'
+              : options.sizePreset === '2500x1500'
+                ? '2.5x1.5m'
+                : '1.5x2.5m';
       triggerBlobDownload(blob, `ten-commandments-${dimsLabel}-proof.png`);
     } finally {
       setIsExporting(false);
@@ -229,17 +290,25 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
   const handleZoomOut = () => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(2))));
 
   const metersLabel =
-    options.sizePreset === '1600x1500'
-      ? '160 × 150 cm'
-      : options.sizePreset === '2500x1500'
-        ? '2.5 × 1.5 m'
-        : '1.5 × 2.5 m';
+    options.sizePreset === 'fit-page'
+      ? '150 × 237.8 cm'
+      : options.sizePreset === '1500x1600'
+        ? '150 × 160 cm'
+        : options.sizePreset === '1600x1500'
+          ? '160 × 150 cm'
+          : options.sizePreset === '2500x1500'
+            ? '2.5 × 1.5 m'
+            : '1.5 × 2.5 m';
   const shortDimLabel =
-    options.sizePreset === '1600x1500'
-      ? '1600×1500'
-      : options.sizePreset === '2500x1500'
-        ? '2.5×1.5m'
-        : '1.5×2.5m';
+    options.sizePreset === 'fit-page'
+      ? 'Fit Page'
+      : options.sizePreset === '1500x1600'
+        ? '1500×1600'
+        : options.sizePreset === '1600x1500'
+          ? '1600×1500'
+          : options.sizePreset === '2500x1500'
+            ? '2.5×1.5m'
+            : '1.5×2.5m';
   const mmLabel = `${activeWall.widthMm} × ${activeWall.heightMm} mm`;
 
   return (
@@ -258,11 +327,19 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
             {printConfig.dpi} DPI
           </span>
           <span aria-hidden="true">·</span>
-          <span>Source Plate 3200 × 5312 px</span>
+          <span>
+            {options.scrollVariant === 'wooden-roller'
+              ? 'Source Scroll 1295 × 1214 px'
+              : 'Source Plate 3200 × 5312 px'}
+          </span>
         </div>
 
         <h1 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-[#1C1917] max-w-3xl text-balance">
-          The Ten Commandments ({options.sizePreset === '1600x1500' ? mmLabel : metersLabel})
+          The Ten Commandments (
+          {options.sizePreset === '1500x1600' || options.sizePreset === '1600x1500'
+            ? mmLabel
+            : metersLabel}
+          )
         </h1>
       </section>
 
@@ -351,11 +428,13 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
             ) : (
               <div
                 className={
-                  options.sizePreset === '1500x2500'
+                  options.sizePreset === 'fit-page' || options.sizePreset === '1500x2500'
                     ? 'mx-auto max-w-[440px]'
-                    : options.sizePreset === '1600x1500'
-                      ? 'mx-auto max-w-[680px]'
-                      : 'w-full'
+                    : options.sizePreset === '1500x1600'
+                      ? 'mx-auto max-w-[640px]'
+                      : options.sizePreset === '1600x1500'
+                        ? 'mx-auto max-w-[680px]'
+                        : 'w-full'
                 }
               >
                 <ZoomablePlate
@@ -363,11 +442,15 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   alt={`Ten Commandments (ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ) prepared on ${mmLabel} (${metersLabel}) canvas`}
                   zoom={zoom}
                   aspectClass={
-                    options.sizePreset === '1600x1500'
-                      ? 'aspect-[16/15]'
-                      : options.sizePreset === '2500x1500'
-                        ? 'aspect-[5/3]'
-                        : 'aspect-[3/5]'
+                    options.sizePreset === 'fit-page'
+                      ? 'aspect-[1500/2378]'
+                      : options.sizePreset === '1500x1600'
+                        ? 'aspect-[15/16]'
+                        : options.sizePreset === '1600x1500'
+                          ? 'aspect-[16/15]'
+                          : options.sizePreset === '2500x1500'
+                            ? 'aspect-[5/3]'
+                            : 'aspect-[3/5]'
                   }
                 />
               </div>
@@ -376,7 +459,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
             <figcaption className="mt-3 text-xs font-serif italic text-[#57534E]">
               {viewMode === 'print'
                 ? `Fig. 1 — Full-scale ${mmLabel} (${metersLabel}) canvas print layout. Dashed perimeter shows the stretcher wrap fold line (${printDims.effectiveBleed} mm wrap margin).`
-                : `Fig. 1 — ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ (Exodus 20:1–17) composed on a ${metersLabel} gallery canvas.`}
+                : `Fig. 1 — ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ illuminated Ten Commandments scroll composed on a ${metersLabel} gallery canvas.`}
               {viewMode === 'inspect' && zoom > 1 ? ' Drag plate to pan.' : ''}
             </figcaption>
           </figure>
@@ -416,22 +499,33 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                 <span className="block text-xs font-medium text-[#44403C]">
                   Canvas Dimensions
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSizePresetChange('1500x1600')}
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '1500x1600'
+                        ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    1500 × 1600 mm
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleSizePresetChange('1600x1500')}
-                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       options.sizePreset === '1600x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    1600 × 1500
+                    1600 × 1500 mm
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSizePresetChange('2500x1500')}
-                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       options.sizePreset === '2500x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
@@ -442,13 +536,24 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSizePresetChange('1500x2500')}
-                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       options.sizePreset === '1500x2500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
                     1.5 × 2.5 m
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSizePresetChange('fit-page')}
+                    className={`col-span-2 rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === 'fit-page'
+                        ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    Fit Page (Trim Ratio · 150 × 237.8 cm)
                   </button>
                 </div>
               </div>
@@ -558,13 +663,11 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                       type="button"
                       onClick={() =>
                         setPrintConfig((c) => {
-                          if (c.dpi === 300 && c.format === 'png' && count !== 6) {
-                            return { ...c, panelCount: count, format: 'jpeg' };
+                          const next = { ...c, panelCount: count };
+                          if (next.format === 'png' && exceedsPngLimit(next, activeWall)) {
+                            return { ...next, format: 'jpeg' };
                           }
-                          if (c.dpi === 150 && c.format === 'png' && count === 1) {
-                            return { ...c, panelCount: count, format: 'jpeg' };
-                          }
-                          return { ...c, panelCount: count };
+                          return next;
                         })
                       }
                       className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
@@ -624,10 +727,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   <span className="text-xs font-medium text-[#44403C]">File Format</span>
                   <div className="inline-flex items-center gap-1 rounded border border-[#DFD8CA] bg-[#EFECE4] p-0.5">
                     {(['jpeg', 'png'] as const).map((fmt) => {
-                      const pngBlocked =
-                        fmt === 'png' &&
-                        ((printConfig.dpi === 300 && printConfig.panelCount !== 6) ||
-                          (printConfig.dpi === 150 && printConfig.panelCount === 1));
+                      const pngBlocked = fmt === 'png' && exceedsPngLimit(printConfig, activeWall);
                       return (
                         <button
                           key={fmt}
@@ -635,7 +735,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                           disabled={pngBlocked}
                           title={
                             pngBlocked
-                              ? 'Select 6 Panels for lossless PNG at 300 DPI, or use JPEG for 1-sheet export.'
+                              ? 'Select 6 Panels for lossless PNG at this DPI, or use JPEG for 1-sheet export.'
                               : undefined
                           }
                           onClick={() => setPrintConfig((c) => ({ ...c, format: fmt }))}
@@ -696,11 +796,15 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     Save Quick Proof PNG (
-                    {options.sizePreset === '1600x1500'
-                      ? '4800 × 4500 px'
-                      : options.sizePreset === '2500x1500'
-                        ? '5000 × 3000 px'
-                        : '3000 × 5000 px'}
+                    {options.sizePreset === 'fit-page'
+                      ? '3154 × 5000 px'
+                      : options.sizePreset === '1500x1600'
+                        ? '4500 × 4800 px'
+                        : options.sizePreset === '1600x1500'
+                          ? '4800 × 4500 px'
+                          : options.sizePreset === '2500x1500'
+                            ? '5000 × 3000 px'
+                            : '3000 × 5000 px'}
                     )
                   </span>
                 </button>
@@ -735,22 +839,33 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                 <span className="block text-xs font-medium text-[#44403C]">
                   Canvas Dimensions
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSizePresetChange('1500x1600')}
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === '1500x1600'
+                        ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    1500 × 1600 mm
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleSizePresetChange('1600x1500')}
-                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       options.sizePreset === '1600x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    1600 × 1500
+                    1600 × 1500 mm
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSizePresetChange('2500x1500')}
-                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       options.sizePreset === '2500x1500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
@@ -761,7 +876,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSizePresetChange('1500x2500')}
-                    className={`rounded px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       options.sizePreset === '1500x2500'
                         ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
@@ -769,6 +884,50 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   >
                     1.5 × 2.5 m
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSizePresetChange('fit-page')}
+                    className={`col-span-2 rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      options.sizePreset === 'fit-page'
+                        ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    Fit Page (Trim Ratio · 150 × 237.8 cm)
+                  </button>
+                </div>
+              </div>
+
+              {/* Scroll Artwork Variant */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-[#44403C]">
+                  Scroll Artwork
+                </span>
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-[#DFD8CA] bg-[#EFECE4] p-1">
+                  {(
+                    [
+                      ['original', 'Original (Hands)'],
+                      ['wooden-roller', 'Wooden-Roller'],
+                    ] as [DecalogueScrollVariant, string][]
+                  ).map(([variant, label]) => (
+                    <button
+                      key={variant}
+                      type="button"
+                      onClick={() =>
+                        setOptions((o) => ({
+                          ...o,
+                          scrollVariant: variant,
+                        }))
+                      }
+                      className={`rounded px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        options.scrollVariant === variant
+                          ? 'bg-[#FBF9F5] text-[#1C1917] shadow-xs'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -780,6 +939,7 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                 <div className="grid grid-cols-1 gap-1.5">
                   {(
                     [
+                      ['cropped-fit', 'Cropped Trim & Hands · Fit to Page'],
                       ['ambient-crisp', 'Crisp Plate + Ambient Warm Aura'],
                       ['full-image', 'Full Attached Image + Extended Edges'],
                       ['bronze-matte', 'Crisp Plate on Deep Bronze Matte'],
@@ -788,7 +948,14 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => setOptions((o) => ({ ...o, framingMode: mode }))}
+                      onClick={() =>
+                        setOptions((o) => ({
+                          ...o,
+                          framingMode: mode,
+                          plateScalePct: mode === 'cropped-fit' ? 100 : o.plateScalePct,
+                          showGoldFrame: mode === 'cropped-fit' ? false : o.showGoldFrame,
+                        }))
+                      }
                       className={`rounded border px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                         options.framingMode === mode
                           ? 'border-[#78350F] bg-[#FBF9F5] text-[#1C1917] shadow-xs'
@@ -800,6 +967,23 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Stretch to fill canvas edges toggle */}
+              <label className="flex items-center justify-between gap-3 cursor-pointer border-t border-[#E5DEC9] pt-4">
+                <span className="text-xs text-[#1C1917]">Stretch Scroll to Fill Canvas Edges</span>
+                <input
+                  type="checkbox"
+                  checked={options.stretchToFill}
+                  onChange={(e) =>
+                    setOptions((o) => ({
+                      ...o,
+                      stretchToFill: e.target.checked,
+                      plateScalePct: e.target.checked ? 100 : o.plateScalePct,
+                    }))
+                  }
+                  className="h-4 w-4 accent-[#78350F] cursor-pointer"
+                />
+              </label>
 
               {/* Gold frame toggle */}
               <label className="flex items-center justify-between gap-3 cursor-pointer border-t border-[#E5DEC9] pt-4">
@@ -853,8 +1037,9 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
               Decalogue Print Specifications
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[#57534E]">
-              Prepared strictly to {metersLabel} ({mmLabel}) with high-resolution preservation of the
-              3200 × 5312 px Greek Ten Commandments artwork and embedded physical DPI print headers.
+              Prepared strictly to {metersLabel} ({mmLabel}) with high-resolution preservation of the{' '}
+              {options.scrollVariant === 'wooden-roller' ? '1295 × 1214 px' : '3200 × 5312 px'} Greek
+              Ten Commandments artwork and embedded physical DPI print headers.
             </p>
           </div>
 
@@ -869,17 +1054,23 @@ export const DecalogueStudio: React.FC<DecalogueStudioProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-2 py-3.5">
               <dt className="font-medium text-[#57534E]">300 DPI Print Sheet</dt>
               <dd className="font-mono tabular-nums text-[#1C1917]">
-                {options.sizePreset === '1600x1500'
-                  ? '1680 × 1580 mm · 19,843 × 18,661 px with 40 mm wrap (or 18,898 × 17,717 px at 0 mm)'
-                  : options.sizePreset === '2500x1500'
-                    ? '2580 × 1580 mm · 30,472 × 18,661 px with 40 mm wrap (or 29,528 × 17,717 px at 0 mm)'
-                    : '1580 × 2580 mm · 18,661 × 30,472 px with 40 mm wrap (or 17,717 × 29,528 px at 0 mm)'}
+                {options.sizePreset === 'fit-page'
+                  ? '1580 × 2458 mm · 18,661 × 29,031 px with 40 mm wrap (or 17,717 × 28,087 px at 0 mm)'
+                  : options.sizePreset === '1500x1600'
+                    ? '1580 × 1680 mm · 18,661 × 19,843 px with 40 mm wrap (or 17,717 × 18,898 px at 0 mm)'
+                    : options.sizePreset === '1600x1500'
+                      ? '1680 × 1580 mm · 19,843 × 18,661 px with 40 mm wrap (or 18,898 × 17,717 px at 0 mm)'
+                      : options.sizePreset === '2500x1500'
+                        ? '2580 × 1580 mm · 30,472 × 18,661 px with 40 mm wrap (or 29,528 × 17,717 px at 0 mm)'
+                        : '1580 × 2580 mm · 18,661 × 30,472 px with 40 mm wrap (or 17,717 × 29,528 px at 0 mm)'}
               </dd>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-2 py-3.5">
               <dt className="font-medium text-[#57534E]">Attached Plate</dt>
               <dd className="font-mono tabular-nums text-[#1C1917]">
-                3200 × 5312 px RGBA · ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ (Ἔξοδος 20:1–17)
+                {options.scrollVariant === 'wooden-roller'
+                  ? '1295 × 1214 px RGB · ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ (Illuminated Scroll)'
+                  : '3200 × 5312 px RGBA · ΟΙ ΔΕΚΑ ΕΝΤΟΛΕΣ (Ἔξοδος 20:1–17)'}
               </dd>
             </div>
           </dl>
